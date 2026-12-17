@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Screen AI</title>
+<style>
+body{font-family:sans-serif;max-width:600px;margin:20px auto;padding:0 16px}
+input,button,textarea{font-size:16px;padding:10px;width:100%;margin:6px 0;box-sizing:border-box}
+img{max-width:100%;border-radius:8px}
+#answer{white-space:pre-wrap}
+</style>
+</head>
+<body>
+<h2>Screen AI</h2>
+<input id="code" type="password" placeholder="Код доступа">
+<input id="file" type="file" accept="image/*">
+<button id="share" style="display:none">Захватить экран (компьютер)</button>
+<img id="preview">
+<textarea id="question" rows="3" placeholder="Вопрос про скриншот"></textarea>
+<button id="ask">Спросить</button>
+<p id="answer"></p>
+
+<script>
+let imageData = null;
+const $ = id => document.getElementById(id);
+
+function fromSource(src, w, h) {
+  const scale = Math.min(1, 1500 / Math.max(w, h));
+  const c = document.createElement("canvas");
+  c.width = w * scale;
+  c.height = h * scale;
+  c.getContext("2d").drawImage(src, 0, 0, c.width, c.height);
+  const url = c.toDataURL("image/jpeg", 0.7);
+  $("preview").src = url;
+  imageData = url.split(",")[1];
+}
+
+$("file").onchange = e => {
+  const f = e.target.files[0];
+  if (!f) return;
+  const img = new Image();
+  img.onload = () => fromSource(img, img.naturalWidth, img.naturalHeight);
+  img.src = URL.createObjectURL(f);
+};
+
+if (navigator.mediaDevices && navigator.mediaDevices.getDisplayMedia) {
+  $("share").style.display = "block";
+  $("share").onclick = async () => {
+    const s = await navigator.mediaDevices.getDisplayMedia({ video: true });
+    const v = document.createElement("video");
+    v.srcObject = s;
+    await v.play();
+    await new Promise(r => setTimeout(r, 400));
+    fromSource(v, v.videoWidth, v.videoHeight);
+    s.getTracks().forEach(t => t.stop());
+  };
+}
+
+$("ask").onclick = async () => {
+  if (!imageData) return alert("Сначала добавь скриншот");
+  $("answer").textContent = "Думаю...";
+  try {
+    const res = await fetch("/api/ask", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        image: imageData,
+        question: $("question").value,
+        code: $("code").value
+      })
+    });
+    const data = await res.json();
+    $("answer").textContent = data.answer;
+  } catch (e) {
+    $("answer").textContent = "Ошибка: " + e.message;
+  }
+};
+</script>
+</body>
+</html>
